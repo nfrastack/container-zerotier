@@ -1,4 +1,4 @@
-#!/command/with-contenv bash
+#!/usr/local/bin/nfx-env bash
 # SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
 #
 # SPDX-License-Identifier: MIT
@@ -172,17 +172,7 @@ run_zerotier_cli() {
             echo "" # Return an empty string if not ONLINE
         fi
     else
-        # If the command failed, try with sudo
-        if output=$(sudo zerotier-cli info 2>&1); then
-            if echo "$output" | grep -q "ONLINE"; then
-                # If ONLINE, run the command with the provided arguments and return its output
-                sudo zerotier-cli "$@"
-            else
-                echo "" # Return an empty string if not ONLINE
-            fi
-        else
-            echo "" # Return an empty string if the command fails
-        fi
+        echo "" # Return an empty string if the command fails (no privilege escalation available)
     fi
 
     set -eo pipefail

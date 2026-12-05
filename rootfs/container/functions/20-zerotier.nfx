@@ -1,0 +1,208 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[func.setup_container_mode]
+[if:${MODE,,}=*controller*]
+[func.setup_container_mode.body.controller]
+op = env
+set = ENABLE_CONTROLLER=TRUE
+
+[if:${MODE,,}=*ui*]
+[func.setup_container_mode.body.ui]
+op = env
+set = ENABLE_UI=TRUE
+
+[if:${MODE,,}=*standalone*]
+[func.setup_container_mode.body.standalone]
+op = env
+set = ENABLE_STANDALONE=TRUE
+
+[if:${MODE,,}=*manual*]
+[func.setup_container_mode.body.manual]
+op = env
+set = ENABLE_STANDALONE=TRUE
+
+[func.add_bash_completion]
+[func.add_bash_completion.body.install]
+op = install
+src = /container/data/zerotier/bash_completion
+dest = /etc/profile.d/zerotier-completion.sh
+mode = 0644
+on-fail = warn
+
+[func.add_bash_completion.body.bashrc]
+op = write_file
+file = /root/.bashrc
+append = true
+text = [ -f /etc/profile.d/zerotier-completion.sh ] && . /etc/profile.d/zerotier-completion.sh
+on-fail = warn
+
+[func.controller_configure]
+[func.controller_configure.body.dirs]
+op = create_folder
+path = ${CONTROLLER_DATA_PATH}
+owner = ${CONTROLLER_USER}:root
+mode = 750
+on-fail = exit
+
+[func.controller_configure.body.home-symlink]
+[if:${CONTROLLER_DATA_PATH%/}!=/var/lib/zerotier-one]
+op = symlink
+src = ${CONTROLLER_DATA_PATH%/}
+dest = /var/lib/zerotier-one
+on-fail = exit
+
+[func.controller_configure.body.logdir]
+[if:${CONTROLLER_LOG_TYPE,,}=file]
+[if:${CONTROLLER_LOG_TYPE,,}=both]
+op = create_folder
+path = ${CONTROLLER_LOG_PATH}
+owner = ${CONTROLLER_USER}:root
+mode = 750
+on-fail = warn
+
+[func.controller_configure.body.metrics-off]
+[if:CONTROLLER_ENABLE_METRICS=false]
+op = symlink
+src = /dev/null
+dest = ${CONTROLLER_DATA_PATH%/}/metrics.prom
+on-fail = warn
+
+[func.controller_configure.body.local-conf]
+op = write_file
+file = ${CONTROLLER_DATA_PATH%/}/local.conf
+owner = ${CONTROLLER_USER}:root
+mode = 0755
+text = {
+text =   "settings": {
+text =     "primaryPort": ${CONTROLLER_LISTEN_PORT},
+text =     "portMappingEnabled": ${CONTROLLER_ENABLE_PORT_MAPPING,,},
+text =     "softwareUpdate": "disable",
+text =     "allowManagementFrom": [${CONTROLLER_MANAGEMENT_NETWORKS:jsonlist}],
+text =     "allowTcpFallbackRelay": ${CONTROLLER_ALLOW_TCP_FALLBACK_RELAY,,}
+text =   }
+text = }
+on-fail = exit
+
+[func.controller_configure.body.identity-public]
+[if:CONTROLLER_IDENTITY_PUBLIC=?*]
+op = write_file
+file = ${CONTROLLER_DATA_PATH%/}/identity.public
+owner = ${CONTROLLER_USER}:root
+mode = 0755
+text = ${CONTROLLER_IDENTITY_PUBLIC}
+on-fail = warn
+
+[func.controller_configure.body.identity-secret]
+[if:CONTROLLER_IDENTITY_PRIVATE=?*]
+op = write_file
+file = ${CONTROLLER_DATA_PATH%/}/identity.secret
+owner = ${CONTROLLER_USER}:root
+mode = 0755
+text = ${CONTROLLER_IDENTITY_PUBLIC}:${CONTROLLER_IDENTITY_PRIVATE}
+on-fail = warn
+
+[func.controller_configure.body.networks-dir]
+[if:CONTROLLER_NETWORK=?*]
+op = create_folder
+path = ${CONTROLLER_DATA_PATH%/}/networks.d
+owner = zerotier:root
+mode = 750
+on-fail = warn
+
+[func.controller_configure.body.networks]
+[if:CONTROLLER_NETWORK=?*]
+op = loop
+from = list:${CONTROLLER_NETWORK}
+item = ZTNET
+[func.controller_configure.body.networks.body.join]
+op = touch
+file = ${CONTROLLER_DATA_PATH%/}/${ZTNET}.conf
+on-fail = warn
+
+[func.ui_configure]
+[func.ui_configure.body.sanity]
+op = sanity_var
+var = UI_SITE_URL
+message = Site URL eg https://example.com
+
+[func.ui_configure.body.logdir]
+[if:${UI_LOG_TYPE,,}=file]
+[if:${UI_LOG_TYPE,,}=both]
+op = create_folder
+path = ${UI_LOG_PATH}
+owner = ${UI_USER}:root
+mode = 750
+on-fail = warn
+
+[func.ui_configure.body.secrets]
+op = transform_var
+from = file
+vars = DB_HOST,DB_NAME,DB_PASS,DB_PORT,DB_USER,UI_DB_HOST,UI_DB_NAME,UI_DB_PASS,UI_DB_PORT,UI_DB_USER,UI_HOSTNAME,UI_LISTEN_PORT,UI_PROTOCOL,UI_SECRET
+
+[func.ui_configure.body.zt-secret]
+[if:file:${CONTROLLER_DATA_PATH%/}/authtoken.secret=exists]
+op = transform_var
+from = file
+vars = ZT_SECRET
+on-fail = warn
+
+[func.ui_configure.body.db-aliases]
+op = transform_var
+from = populate
+set = DB_HOST=DB_HOST|UI_DB_HOST
+set = DB_NAME=DB_NAME|UI_DB_NAME
+set = DB_PASS=DB_PASS|UI_DB_PASS
+set = DB_PORT=DB_PORT|UI_DB_PORT
+set = DB_USER=DB_USER|UI_DB_USER
+
+[func.ui_configure.body.db-wait]
+op = wait
+type = pgsql
+host = ${DB_HOST}
+port = ${DB_PORT}
+timeout = ${UI_DB_WAIT_TIMEOUT}
+on-fail = warn
+
+[func.ui_configure.body.app-version]
+op = transform_var
+from = file
+vars = UI_APP_VERSION
+
+[func.ui_configure.body.secret-warn]
+[if:UI_SECRET=]
+op = message
+level = warn
+text = UI_SECRET is not set - set it to a secure value (or UI_SECRET_FILE)
+
+[func.ui_configure.body.env]
+op = write_file
+file = /app/.env
+owner = root:root
+mode = 0755
+text = DATABASE_URL=postgresql://${DB_USER}:${DB_PASS}@${DB_HOST}:${DB_PORT}/${DB_NAME}?schema=public
+text = ZT_ADDR=${UI_CONTROLLER_URL}
+text = ZT_SECRET=${ZT_SECRET}
+text = NEXT_PUBLIC_APP_VERSION=${UI_APP_VERSION}
+text = NEXTAUTH_URL="${UI_SITE_URL}"
+text = PORT=${UI_LISTEN_PORT}
+text = NEXTAUTH_SECRET=${UI_SECRET}
+text = AUTH_SECRET=${UI_SECRET}
+text = NEXT_PUBLIC_SITE_NAME=${UI_SITE_NAME}
+text = NEXTAUTH_URL_INTERNAL=http://127.0.0.1:${UI_LISTEN_PORT}
+on-fail = exit
+
+[func.ui_configure.body.migrate]
+op = exec
+dir = /app
+command = npx prisma migrate deploy
+timeout = 300s
+on-fail = exit
+
+[func.ui_configure.body.seed]
+op = exec
+dir = /app
+command = npx prisma db seed
+timeout = 300s
+on-fail = warn

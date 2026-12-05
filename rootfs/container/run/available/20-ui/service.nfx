@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[service]
+manifest_version = 1
+command = node
+args = server.js
+dir = /app
+user = ${UI_USER}
+name = ZT Net UI
+version_from = file:${UI_APP_VERSION_FILE}
+version_match = v?([0-9]+\.[0-9]+\.[0-9]+)
+
+[env]
+NEXT_TELEMETRY_DISABLED = 1
+NODE_ENV = production
+HOSTNAME = 0.0.0.0
+ZT_ADDR = ${UI_CONTROLLER_URL}
+
+[restart]
+restarts = 0
+forever = true
+fatal-exits =
+on-fatal-message = ZT Net UI stopped unexpectedly - check the config and container logs
+
+[log]
+type = ${UI_LOG_TYPE,,}
+path = ${UI_LOG_PATH%/}/${UI_LOG_FILE}
+prefix = [ui]

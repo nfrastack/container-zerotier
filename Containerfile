@@ -19,9 +19,10 @@ LABEL \
 
 ARG \
     ZEROTIER_VERSION="1.16.2" \
-    ZT_NET_VERSION="v0.8.8" \
+    ZT_NET_VERSION="v0.8.9" \
     ZEROTIER_REPO_URL=https://github.com/zerotier/ZeroTierOne \
-    ZT_NET_REPO_URL=https://github.com/sinamics/ztnet
+    ZT_NET_REPO_URL=https://github.com/sinamics/ztnet \
+    GIT_SHA
 
 COPY CHANGELOG.md /usr/src/container/CHANGELOG.md
 COPY LICENSE /usr/src/container/LICENSE
@@ -35,6 +36,7 @@ ENV \
 COPY build-assets/ /build-assets
 
 RUN echo "" && \
+    set -a && \
     BUILD_ENV=" \
                  10-nginx/ENABLE_NGINX=FALSE \
                  10-nginx/NGINX_SITE_ENABLED=ztnet \
@@ -53,6 +55,7 @@ RUN echo "" && \
     ZEROTIER_BUILD_DEPS_ALPINE=" \
                                 binutils \
                                 build-base \
+                                curl \
                                 git \
                                 linux-headers \
                             " \
@@ -68,39 +71,36 @@ RUN echo "" && \
                             " \
                         && \
     ZT_NET_RUN_DEPS_ALPINE=" \
-                                moreutils \
                                 nodejs \
                                 npm \
                                 postgresql-client \
                             " \
                         && \
-    source /container/base/functions/container/build && \
-    container_build_log image && \
-    create_user zerotier 9376 zerotier 9376 /dev/null && \
-    package update && \
-    package upgrade && \
-    package install \
+
+    nfx build log image && \
+    nfx user add --uid 9376 --gid 9376 --group zerotier --home /dev/null --shell /sbin/nologin zerotier && \
+    nfx package update && \
+    nfx package upgrade && \
+    nfx package install \
                         ZEROTIER_BUILD_DEPS \
                         ZEROTIER_RUN_DEPS \
                         ZT_NET_BUILD_DEPS \
                         ZT_NET_RUN_DEPS \
                         && \
-    package build go buildtime && \
-    \
-    clone_git_repo "${ZEROTIER_REPO_URL}" "${ZEROTIER_VERSION}" /usr/src/zerotier && \
-    build_assets src /build-assets/zerotier/src "${GIT_REPO_SRC_ZEROTIER}" && \
-    build_assets scripts /build-assets/zerotier/scripts && \
+    nfx package build go buildtime && \
+    nfx build repo clone "${ZEROTIER_REPO_URL}" "${ZEROTIER_VERSION}" /usr/src/zerotier && \
+    nfx build assets src /build-assets/zerotier/src /usr/src/zerotier && \
+    nfx build assets scripts /build-assets/zerotier/scripts && \
     \
     cd /usr/src/zerotier && \
     sed -i "s|ZT_SSO_SUPPORTED=1|ZT_SSO_SUPPORTED=0|g" make-linux.mk && \
     make -j $(nproc) -f make-linux.mk ZT_NONFREE=1 ZT_CONTROLLER=0 && \
     make install && \
     rm -rf /var/lib/zerotier-one && \
-    container_build_log add "Zerotier" "${ZEROTIER_VERSION}" "${ZEROTIER_REPO_URL}" && \
-    \
-    clone_git_repo "${ZT_NET_REPO_URL}" "${ZT_NET_VERSION}" /usr/src/ztnet && \
-    build_assets src /build-assets/zt-net/src /usr/src/ztnet && \
-    build_assets scripts /build-assets/zt-net/scripts && \
+    nfx build log add "Zerotier" "${ZEROTIER_VERSION}" "${ZEROTIER_REPO_URL}" && \
+    nfx build repo clone "${ZT_NET_REPO_URL}" "${ZT_NET_VERSION}" /usr/src/ztnet && \
+    nfx build assets src /build-assets/zt-net/src /usr/src/ztnet && \
+    nfx build assets scripts /build-assets/zt-net/scripts && \
     cd /usr/src/ztnet/ztnodeid && \
     go mod tidy && \
     go build -ldflags='-s -w' -trimpath -o /usr/local/bin/ztmkworld cmd/mkworld/main.go && \
@@ -138,15 +138,16 @@ RUN echo "" && \
     rm -rf node_modules && \
     npm install --production && \
     npm install daisyui@^4.12.24 && \
-    container_build_log add "ZT Net" "${ZT_NET_VERSION}" "${ZT_NET_REPO_URL}" && \
+    nfx build log add "ZT Net" "${ZT_NET_VERSION}" "${ZT_NET_REPO_URL}" && \
     echo "${ZT_NET_VERSION}" > /app/.ztnet-version && \
     chown -R zerotier:zerotier /app && \
     \
-    package remove \
+    nfx package remove \
                     ZEROTIER_BUILD_DEPS \
                     ZT_NET_BUILD_DEPS \
                     && \
-    package cleanup
+    nfx package cleanup && \
+    nfx build sbom snapshot
 
 EXPOSE 3000
 EXPOSE 9993/udp

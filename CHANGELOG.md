@@ -1,3 +1,9 @@
+## 2.0.0pre 2026-12-25 <code at nfrastack dot com>
+
+   ### Added
+      - ZTNet 0.8.10
+      - NFX
+
 ## 1.2.12 2026-11-27 <code at nfrastack dot com>
 
    ### Added

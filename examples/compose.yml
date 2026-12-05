@@ -28,6 +28,9 @@ services:
       - UI_DB_PASS=zerotier
 
       - UI_SITE_URL=https://zerotier.example.com
+    depends_on:
+      zerotier-db:
+        condition: service_healthy
     networks:
       - proxy
       - services
@@ -49,6 +52,12 @@ services:
     networks:
       - services
     restart: always
+    healthcheck:
+      test: ["CMD", "nfx", "wait", "--timeout", "5s", "pgsql", "127.0.0.1", "5432"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
   zerotier-db-backup:
     image: docker.io/nfrastack/db-backup:latest
@@ -69,6 +78,9 @@ services:
       - DB01_BACKUP_INTERVAL=1440
       - DB01_BACKUP_BEGIN=0000
       - DB01_CLEANUP_TIME=8640
+    depends_on:
+      zerotier-db:
+        condition: service_healthy
     networks:
       - services
     restart: always

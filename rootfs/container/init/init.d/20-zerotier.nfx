@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 20-zerotier
+manifest_version = 1
+run = sequential
+
+[step.setup_container_mode]
+op = call
+func = setup_container_mode
+
+[step.add_bash_completion]
+op = call
+func = add_bash_completion
+
+[step.controller]
+[if:ENABLE_CONTROLLER=true]
+op = call
+func = controller_configure
+on-fail = exit
+
+[step.ui]
+[if:ENABLE_UI=true]
+op = call
+func = ui_configure
+on-fail = exit
